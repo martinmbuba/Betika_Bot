@@ -1,0 +1,21 @@
+node_modules/
+chromedata/
+chromedata-default/
+logs/
+output/
+Betika-DOS-Attack/build/
+Betika-DOS-Attack/.gradle/
+Betika-DOS-Attack/gradlew*
+*.log
+chrome.log
+combined-*.log
+*.pma
+*-audit.json
+.DS_Store
+.env
+*.db
+*.db-journal
+Cache/
+Code Cache/
+GPUCache/
+

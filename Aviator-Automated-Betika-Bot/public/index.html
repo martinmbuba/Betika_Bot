@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aviator Prediction Bot</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+                --bg-primary: #12070a;
+                --bg-secondary: #1b0b0e;
+                --bg-card: #2a0f12;
+                --bg-card-hover: #3a0f12;
+                --accent-primary: #ff3b30; /* vivid red */
+                --accent-secondary: #ff6b6b;
+                --accent-danger: #ff3b30;
+                --accent-warning: #ffb86b;
+                --accent-success: #10b981;
+                --text-primary: #fff7f7;
+                --text-secondary: #ffcfcf;
+                --text-muted: #e6bdbd;
+                --border-color: #4a0f12;
+                --gradient-primary: linear-gradient(135deg, #ff3b30 0%, #ff6b6b 100%);
+                --gradient-card: linear-gradient(180deg, #2a0f12 0%, #1b0b0e 100%);
+                --shadow-card: 0 6px 30px rgba(34, 0, 0, 0.5);
+                --shadow-glow: 0 0 30px rgba(255, 59, 48, 0.18);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: 
+                radial-gradient(circle at 20% 20%, rgba(99, 102, 241, 0.1) 0%, transparent 50%),
+                radial-gradient(circle at 80% 80%, rgba(0, 212, 170, 0.1) 0%, transparent 50%);
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 0;
+            border-bottom: 1px solid var(--border-color);
+            margin-bottom: 30px;
+        }
+
+        .logo { display: flex; align-items: center; gap: 12px; }
+        .logo-icon {
+            width: 48px; height: 48px;
+            background: var(--gradient-primary);
+            border-radius: 12px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 24px; font-weight: 700;
+        }
+        .logo-text {
+            font-size: 24px; font-weight: 700;
+            background: var(--gradient-primary);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .status-indicator {
+            display: flex; align-items: center; gap: 8px;
+            padding: 8px 16px;
+            background: var(--bg-card);
+            border-radius: 20px;
+            font-size: 14px;
+        }
+        .status-dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            background: var(--accent-success);
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+        .main-grid { display: grid; grid-template-columns: 1fr 350px; gap: 24px; }
+        @media (max-width: 1024px) { .main-grid { grid-template-columns: 1fr; } }
+
+        .card {
+            background: var(--gradient-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: var(--shadow-card);
+            transition: all 0.3s ease;
+        }
+        .card:hover { border-color: var(--accent-primary); box-shadow: var(--shadow-glow); }
+        .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .card-title { font-size: 18px; font-weight: 600; }
+
+        .prediction-card { grid-column: 1; text-align: center; }
+        .prediction-value {
+            font-size: 72px; font-weight: 700;
+            background: var(--gradient-primary);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            line-height: 1.2;
+            margin: 20px 0;
+            text-shadow: 0 0 40px rgba(255, 59, 48, 0.28);
+        }
+        .prediction-label { font-size: 14px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 2px; }
+
+        .prediction-details { display: flex; justify-content: center; gap: 40px; margin-top: 30px; padding-top: 20px; border-top: 1px solid var(--border-color); }
+        .prediction-detail { text-align: center; }
+        .prediction-detail-value { font-size: 24px; font-weight: 600; }
+        .prediction-detail-label { font-size: 12px; color: var(--text-muted); text-transform: uppercase; margin-top: 4px; }
+
+        .confidence-bar { margin-top: 20px; }
+        .confidence-label { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 8px; }
+        .confidence-track { height: 8px; background: var(--bg-secondary); border-radius: 4px; overflow: hidden; }
+        .confidence-fill { height: 100%; background: var(--gradient-primary); border-radius: 4px; transition: width 0.5s ease; }
+
+        .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 20px; }
+        .stat-item { background: var(--bg-secondary); border-radius: 12px; padding: 16px; text-align: center; }
+        .stat-value { font-size: 28px; font-weight: 700; color: var(--accent-primary); }
+        .stat-value.danger { color: var(--accent-danger); }
+        .stat-value.warning { color: var(--accent-warning); }
+        .stat-value.success { color: var(--accent-success); }
+        .stat-label { font-size: 12px; color: var(--text-muted); text-transform: uppercase; margin-top: 4px; }
+
+        .chart-container { height: 300px; margin-top: 20px; }
+
+        .prediction-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        .prediction-table th, .prediction-table td { padding: 12px; text-align: left; border-bottom: 1px solid var(--border-color); }
+        .prediction-table th { font-size: 12px; color: var(--text-muted); text-transform: uppercase; font-weight: 500; }
+        .prediction-table td { font-size: 14px; }
+        .prediction-table .correct { color: var(--accent-success); }
+        .prediction-table .incorrect { color: var(--accent-danger); }
+
+        .sidebar { display: flex; flex-direction: column; gap: 24px; }
+
+        .settings-group { margin-bottom: 20px; }
+        .settings-label { font-size: 14px; color: var(--text-secondary); margin-bottom: 8px; display: block; }
+        .settings-input {
+            width: 100%; padding: 12px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+        .settings-input:focus { outline: none; border-color: var(--accent-primary); }
+
+        .slider-container { display: flex; align-items: center; gap: 12px; }
+        .slider {
+            flex: 1; -webkit-appearance: none;
+            height: 6px;
+            background: var(--bg-secondary);
+            border-radius: 3px;
+            outline: none;
+        }
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px; height: 18px;
+            background: var(--accent-primary);
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        .slider-value { min-width: 40px; text-align: right; font-weight: 600; }
+
+        .btn {
+            padding: 12px 24px;
+            border: none; border-radius: 8px;
+            font-size: 14px; font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .btn-primary { background: var(--gradient-primary); color: white; }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 4px 20px rgba(0, 212, 170, 0.4); }
+        .btn-secondary { background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border-color); }
+        .btn-secondary:hover { border-color: var(--accent-primary); }
+
+        .connection-status { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--bg-secondary); border-radius: 8px; font-size: 12px; }
+        .connection-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-danger); }
+        .connection-dot.connected { background: var(--accent-success); }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .fade-in { animation: fadeIn 0.5s ease forwards; }
+        .stagger-1 { animation-delay: 0.1s; }
+        .stagger-2 { animation-delay: 0.2s; }
+        .stagger-3 { animation-delay: 0.3s; }
+
+        .loading { display: inline-block; width: 20px; height: 20px; border: 2px solid var(--text-muted); border-radius: 50%; border-top-color: var(--accent-primary); animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-secondary); }
+        ::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+        .manual-input-card { border-color: var(--accent-warning) !important; }
+        .manual-input-card .card-title { color: var(--accent-warning); }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="logo">
+                <div class="logo-icon">🚀</div>
+                <span class="logo-text">Aviator Predictor</span>
+            </div>
+            <div class="status-indicator">
+                <div class="status-dot"></div>
+                <span>Live Prediction</span>
+            </div>
+        </header>
+
+        <div class="main-grid">
+            <div class="left-column">
+                <div class="card prediction-card fade-in stagger-1">
+                    <div class="card-header">
+                        <h2 class="card-title">Next Round Prediction</h2>
+                        <div class="connection-status">
+                            <div class="connection-dot" id="connectionDot"></div>
+                            <span id="connectionText">Connecting...</span>
+                        </div>
+                    </div>
+                    <div class="prediction-label">Predicted Multiplier</div>
+                    <div class="prediction-value" id="predictionValue"><span class="loading"></span></div>
+                    <div class="confidence-bar">
+                        <div class="confidence-label"><span>Confidence</span><span id="confidenceValue">0%</span></div>
+                        <div class="confidence-track"><div class="confidence-fill" id="confidenceFill" style="width: 0%"></div></div>
+                    </div>
+                    <div class="prediction-details">
+                        <div class="prediction-detail">
+                            <div class="prediction-detail-value" id="statisticalValue">-</div>
+                            <div class="prediction-detail-label">Statistical</div>
+                        </div>
+                        <div class="prediction-detail">
+                            <div class="prediction-detail-value" id="mlValue">-</div>
+                            <div class="prediction-detail-label">ML Model</div>
+                        </div>
+                        <div class="prediction-detail">
+                            <div class="prediction-detail-value" id="actualValue">-</div>
+                            <div class="prediction-detail-label">Actual</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card fade-in stagger-2" style="margin-top: 24px;">
+                    <div class="card-header">
+                        <h2 class="card-title">History & Predictions</h2>
+                        <button class="btn btn-secondary" onclick="clearHistory()">Clear</button>
+                    </div>
+                    <div class="chart-container"><canvas id="lineChart"></canvas></div>
+                </div>
+
+                <div class="card fade-in stagger-3" style="margin-top: 24px;">
+                    <div class="card-header"><h2 class="card-title">Recent Predictions</h2></div>
+                    <table class="prediction-table">
+                        <thead><tr><th>#</th><th>Predicted</th><th>Actual</th><th>Status</th></tr></thead>
+                        <tbody id="predictionTableBody"><tr><td colspan="4" style="text-align: center; color: var(--text-muted);">Waiting for data...</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="sidebar">
+                <div class="card fade-in stagger-2">
+                    <div class="card-header"><h2 class="card-title">Statistics</h2></div>
+                    <div class="stats-grid">
+                        <div class="stat-item"><div class="stat-value" id="totalRounds">0</div><div class="stat-label">Total Rounds</div></div>
+                        <div class="stat-item"><div class="stat-value" id="avgMultiplier">0</div><div class="stat-label">Avg Multiplier</div></div>
+                        <div class="stat-item"><div class="stat-value" id="accuracy">0%</div><div class="stat-label">Accuracy</div></div>
+                        <div class="stat-item"><div class="stat-value" id="streak">0</div><div class="stat-label">Current Streak</div></div>
+                    </div>
+                </div>
+
+                <div class="card fade-in stagger-3">
+                    <div class="card-header"><h2 class="card-title">Model Weights</h2></div>
+                    <div class="settings-group">
+                        <label class="settings-label">Statistical Weight</label>
+                        <div class="slider-container">
+                            <input type="range" class="slider" id="statWeight" min="0" max="100" value="70">
+                            <span class="slider-value" id="statWeightValue">70%</span>
+                        </div>
+                    </div>
+                    <div class="settings-group">
+                        <label class="settings-label">ML Weight</label>
+                        <div class="slider-container">
+                            <input type="range" class="slider" id="mlWeight" min="0" max="100" value="30">
+                            <span class="slider-value" id="mlWeightValue">30%</span>
+                        </div>
+                    </div>
+                    <button class="btn btn-primary" style="width: 100%;" onclick="updateWeights()">Apply Weights</button>
+                </div>
+
+                <!-- Manual Input Card - for syncing real Betika data -->
+                <div class="card fade-in stagger-3 manual-input-card">
+                    <div class="card-header"><h2 class="card-title">📝 Manual Input</h2></div>
+                    <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">
+                        Enter the crash value from the Betika game when a round ends. This syncs real data for predictions.
+                    </p>
+                    <div class="settings-group">
+                        <label class="settings-label">Crash Value (e.g., 2.45)</label>
+                        <input type="number" step="0.01" min="1.00" class="settings-input" id="manualCrashValue" placeholder="Enter crash value...">
+                    </div>
+                    <button class="btn btn-primary" style="width: 100%; background: var(--accent-warning);" onclick="submitManualCrash()">Submit Crash Value</button>
+                    <div id="manualInputStatus" style="font-size: 12px; color: var(--text-muted); margin-top: 8px; text-align: center;"></div>
+                </div>
+
+                <div class="card fade-in stagger-3">
+                    <div class="card-header"><h2 class="card-title">How It Works</h2></div>
+                    <p style="font-size: 14px; color: var(--text-secondary); line-height: 1.6;">
+                        This predictor uses <strong style="color: var(--accent-primary);">statistical analysis</strong> and <strong style="color: var(--accent-secondary);">machine learning</strong> to predict the next Aviator multiplier.
+                    </p>
+                    <div style="margin-top: 16px;">
+                        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+                            <span style="color: var(--accent-success);">✓</span>
+                            <span style="font-size: 13px; color: var(--text-secondary);">Historical pattern analysis</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+                            <span style="color: var(--accent-success);">✓</span>
+                            <span style="font-size: 13px; color: var(--text-secondary);">Real-time prediction</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span style="color: var(--accent-success);">✓</span>
+                            <span style="font-size: 13px; color: var(--text-secondary);">Continuous learning</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="script.js"></script>
+</body>
+</html>
